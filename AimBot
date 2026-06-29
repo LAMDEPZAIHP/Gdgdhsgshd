@@ -1,0 +1,175 @@
+-- [[ DỊCH VỤ HỆ THỐNG ]] --
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- [[ CẤU HÌNH & TRẠNG THÁI ]] --
+local Settings = {
+    AimbotEnabled = false,
+    FOV = 150,           -- Kích thước vòng tròn (Có thể thay đổi)
+    FOVColor = Color3.fromRGB(0, 255, 255),
+    DotColor = Color3.fromRGB(255, 0, 0)
+}
+
+-- [[ TẠO VÒNG TRÒN FOV & CHẤM TÂM ]] --
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 1.5
+FOVCircle.NumSides = 60
+FOVCircle.Radius = Settings.FOV
+FOVCircle.Filled = false
+FOVCircle.Color = Settings.FOVColor
+FOVCircle.Visible = false
+
+local CenterDot = Drawing.new("Circle")
+CenterDot.Thickness = 1
+CenterDot.Radius = 3
+CenterDot.Filled = true
+CenterDot.Color = Settings.DotColor
+CenterDot.Visible = false
+
+-- [[ GIAO DIỆN MENU SIÊU XỊN ]] --
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "LamAimbotPremium"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+
+-- Thân Menu chính (Giữ nguyên kích thước khung chuẩn)
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+MainFrame.Position = UDim2.new(0.05, 0, 0.35, 0)
+MainFrame.Size = UDim2.new(0, 220, 0, 140) 
+MainFrame.Active = true
+MainFrame.Draggable = true
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(85, 0, 255)
+MainStroke.Thickness = 2
+MainStroke.Parent = MainFrame
+
+-- Tiêu đề chính
+local TitleBar = Instance.new("TextLabel")
+TitleBar.Name = "TitleBar"
+TitleBar.Parent = MainFrame
+TitleBar.Size = UDim2.new(1, 0, 0, 30)
+TitleBar.BackgroundTransparency = 1
+TitleBar.Font = Enum.Font.GothamBold
+TitleBar.Text = "LÂM AIMBOT"
+TitleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleBar.TextSize = 16
+
+-- Dòng chữ Signature
+local SubTitle = Instance.new("TextLabel")
+SubTitle.Name = "SubTitle"
+SubTitle.Parent = MainFrame
+SubTitle.Position = UDim2.new(0, 0, 0, 25)
+SubTitle.Size = UDim2.new(1, 0, 0, 20)
+SubTitle.BackgroundTransparency = 1
+SubTitle.Font = Enum.Font.GothamSemibold
+SubTitle.Text = "LÂM LOVE NGÂN"
+SubTitle.TextColor3 = Color3.fromRGB(170, 0, 255)
+SubTitle.TextSize = 11
+
+-- Nút Bật/Tắt Aimbot
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Name = "ToggleButton"
+ToggleButton.Parent = MainFrame
+ToggleButton.BackgroundColor3 = Color3.fromRGB(230, 55, 85)
+ToggleButton.Position = UDim2.new(0, 15, 0, 65)
+ToggleButton.Size = UDim2.new(0, 190, 0, 50)
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Text = "AIMBOT: OFF"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 15
+
+local ButtonCorner = Instance.new("UICorner")
+ButtonCorner.CornerRadius = UDim.new(0, 8)
+ButtonCorner.Parent = ToggleButton
+
+-- Xử lý Bật/Tắt
+ToggleButton.MouseButton1Click:Connect(function()
+    Settings.AimbotEnabled = not Settings.AimbotEnabled
+    if Settings.AimbotEnabled then
+        ToggleButton.Text = "AIMBOT: ON"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(45, 200, 115)
+        FOVCircle.Visible = true
+        CenterDot.Visible = true
+    else
+        ToggleButton.Text = "AIMBOT: OFF"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(230, 55, 85)
+        FOVCircle.Visible = false
+        CenterDot.Visible = false
+    end
+end)
+
+-- [[ LOGIC KIỂM TRA TƯỜNG CẢN ]] --
+local function isVisible(targetPart, targetCharacter)
+    local raycastParams = RaycastParams.new()
+    raycastParams.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter}
+    raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+    raycastParams.IgnoreWater = true
+
+    local rayDirection = targetPart.Position - Camera.CFrame.Position
+    local raycastResult = Workspace:Raycast(Camera.CFrame.Position, rayDirection, raycastParams)
+
+    return raycastResult == nil
+end
+
+-- [[ TÌM MỤC TIÊU TRONG FOV ]] --
+local function getClosestPlayerInFOV()
+    local closestPlayer = nil
+    local shortestDistance = Settings.FOV 
+
+    local myChar = LocalPlayer.Character
+    if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then return nil end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            local targetChar = player.Character
+            local targetHumanoid = targetChar:FindFirstChildOfClass("Humanoid")
+            local targetHead = targetChar.Head
+
+            if targetHumanoid and targetHumanoid.Health > 0 then
+                local screenPosition, onScreen = Camera:WorldToViewportPoint(targetHead.Position)
+
+                if onScreen then
+                    local mousePosition = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+                    local fovDistance = (Vector2.new(screenPosition.X, screenPosition.Y) - mousePosition).Magnitude
+
+                    if fovDistance < shortestDistance then
+                        if isVisible(targetHead, targetChar) then
+                            shortestDistance = fovDistance
+                            closestPlayer = player
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- [[ RENDER VÒNG LẶP ]] --
+RunService.RenderStepped:Connect(function()
+    local centerPosition = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    FOVCircle.Position = centerPosition
+    CenterDot.Position = centerPosition
+
+    if Settings.AimbotEnabled then
+        local targetPlayer = getClosestPlayerInFOV()
+        
+        if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("Head") then
+            local targetHead = targetPlayer.Character.Head
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position)
+        end
+    end
+end)
